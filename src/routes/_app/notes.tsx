@@ -94,7 +94,6 @@ function NotesPage() {
           className="w-full rounded-xl border bg-background py-2.5 pl-9 pr-3 text-sm outline-none focus:border-primary" />
       </div>
 
-      {/* Tag chips (scrollable, includes any custom tag) */}
       <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 text-xs font-medium scrollbar-hide">
         {allTags.map(t => (
           <button key={t} onClick={() => setActiveTag(t)}
@@ -138,14 +137,19 @@ function NoteEditor({ note, onSave, onClose, onDelete }: { note: Note; onSave: (
 
   const addTag = (raw: string) => {
     const t = raw.trim().toLowerCase();
-    if (!t) return;
-    setDraft(d => d.tags.includes(t) ? d : { ...d, tags: [...d.tags, t] });
+    if (!t || draft.tags.includes(t)) { setTagInput(""); return; }
+    setDraft(d => ({ ...d, tags: [...d.tags, t] }));
     setTagInput("");
   };
 
+  const removeTag = (t: string) => setDraft(d => ({ ...d, tags: d.tags.filter(x => x !== t) }));
+
   const handleSave = () => {
-    const t = tagInput.trim().toLowerCase();
-    const finalTags = t && !draft.tags.includes(t) ? [...draft.tags, t] : draft.tags;
+    // Flush any pending tag input before saving
+    const pending = tagInput.trim().toLowerCase();
+    const finalTags = pending && !draft.tags.includes(pending)
+      ? [...draft.tags, pending]
+      : draft.tags;
     onSave({ ...draft, tags: finalTags });
   };
 
@@ -154,43 +158,64 @@ function NoteEditor({ note, onSave, onClose, onDelete }: { note: Note; onSave: (
       <div className="w-full max-w-2xl rounded-t-3xl border bg-card p-5 shadow-glow sm:rounded-3xl">
         <div className="mb-2 flex items-center justify-between">
           <input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-            className="flex-1 bg-transparent text-lg font-bold outline-none" />
+            className="flex-1 bg-transparent text-lg font-bold outline-none" placeholder="Note title" />
           <button onClick={onClose} className="rounded-lg p-1 hover:bg-accent"><X className="h-4 w-4" /></button>
         </div>
         <textarea value={draft.content} onChange={(e) => setDraft({ ...draft, content: e.target.value })}
           rows={10} placeholder="Write your thoughts..."
           className="w-full resize-none rounded-xl border bg-background p-3 text-sm outline-none focus:border-primary" />
 
-        {/* Quick tag chips */}
         <div className="mt-3">
           <div className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             <TagIcon className="h-3 w-3" /> Tags
           </div>
+
+          {/* Built-in quick tags */}
           <div className="mb-2 flex flex-wrap gap-1.5">
             {BUILTIN.map(b => {
               const has = draft.tags.includes(b);
               return (
-                <button key={b} type="button" onClick={() => setDraft(d => has ? { ...d, tags: d.tags.filter(x => x !== b) } : { ...d, tags: [...d.tags, b] })}
+                <button key={b} type="button"
+                  onClick={() => setDraft(d => has ? { ...d, tags: d.tags.filter(x => x !== b) } : { ...d, tags: [...d.tags, b] })}
                   className={`rounded-full px-2.5 py-1 text-xs capitalize transition ${has ? `${toneFor(b)} ring-2 ring-primary/30` : "bg-secondary text-muted-foreground hover:bg-accent"}`}>
                   {b}
                 </button>
               );
             })}
           </div>
+
+          {/* Custom tags */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {draft.tags.filter(t => !BUILTIN.includes(t as any)).map(t => (
+            {draft.tags.filter(t => !(BUILTIN as readonly string[]).includes(t)).map(t => (
               <span key={t} className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs capitalize ${toneFor(t)}`}>
                 {t}
-                <button type="button" onClick={() => setDraft({ ...draft, tags: draft.tags.filter(x => x !== t) })} className="opacity-60 hover:opacity-100">×</button>
+                <button type="button" onClick={() => removeTag(t)} className="opacity-60 hover:opacity-100 leading-none">×</button>
               </span>
             ))}
-            <input value={tagInput} onChange={(e) => setTagInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTag(tagInput); } }}
-              placeholder="+ custom tag"
-              className="rounded-full border bg-background px-2.5 py-1 text-xs outline-none focus:border-primary" />
-            {tagInput.trim() && (
-              <button type="button" onClick={() => addTag(tagInput)} className="rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground">Add</button>
-            )}
+
+            {/* Tag input */}
+            <div className="flex items-center gap-1">
+              <input
+                value={tagInput}
+                onChange={(e) => setTagInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTag(tagInput); }
+                  if (e.key === "Backspace" && !tagInput && draft.tags.length > 0) {
+                    removeTag(draft.tags[draft.tags.length - 1]);
+                  }
+                }}
+                placeholder="+ add tag, press Enter"
+                className="rounded-full border bg-background px-2.5 py-1 text-xs outline-none focus:border-primary min-w-[120px]"
+              />
+              {tagInput.trim() && (
+                <button
+                  type="button"
+                  onClick={() => addTag(tagInput)}
+                  className="rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground">
+                  Add
+                </button>
+              )}
+            </div>
           </div>
         </div>
 

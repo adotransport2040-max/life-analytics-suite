@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, Card, EmptyState } from "@/components/ui-kit";
-import { Plus, Trash2, Pencil, ChevronLeft, ChevronRight, X, TrendingDown, TrendingUp, UtensilsCrossed, Plane, GraduationCap, Package } from "lucide-react";
+import { Plus, Trash2, Pencil, ChevronLeft, ChevronRight, X, TrendingDown, TrendingUp, UtensilsCrossed, Plane, GraduationCap, Package, Heart, ShoppingBag, Home, Zap } from "lucide-react";
 import { format, startOfMonth, endOfMonth, addMonths, subMonths } from "date-fns";
 import { ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { toast } from "sonner";
@@ -11,12 +11,28 @@ import { CURRENCIES, useCurrency } from "@/lib/currency";
 
 export const Route = createFileRoute("/_app/expenses")({ component: ExpensesPage });
 
-const CATEGORIES = ["Food", "Travel", "Study", "Misc"] as const;
+const PRESET_CATEGORIES = ["Food", "Travel", "Study", "Health", "Shopping", "Housing", "Utilities", "Misc"] as const;
 const PALETTE = ["var(--color-success)", "var(--color-primary)", "var(--color-warning)", "var(--color-destructive)", "var(--color-chart-2)", "var(--color-chart-4)", "var(--color-chart-5)"];
 const BASE_COLORS: Record<string, string> = {
-  Food: "var(--color-success)", Travel: "var(--color-primary)", Study: "var(--color-warning)", Misc: "var(--color-destructive)",
+  Food: "var(--color-success)",
+  Travel: "var(--color-primary)",
+  Study: "var(--color-warning)",
+  Health: "var(--color-chart-2)",
+  Shopping: "var(--color-chart-4)",
+  Housing: "var(--color-chart-5)",
+  Utilities: "var(--color-chart-2)",
+  Misc: "var(--color-destructive)",
 };
-const ICONS: Record<string, any> = { Food: UtensilsCrossed, Travel: Plane, Study: GraduationCap, Misc: Package };
+const ICONS: Record<string, any> = {
+  Food: UtensilsCrossed,
+  Travel: Plane,
+  Study: GraduationCap,
+  Health: Heart,
+  Shopping: ShoppingBag,
+  Housing: Home,
+  Utilities: Zap,
+  Misc: Package,
+};
 const colorFor = (cat: string) => BASE_COLORS[cat] ?? PALETTE[Math.abs(cat.split("").reduce((a, c) => a + c.charCodeAt(0), 0)) % PALETTE.length];
 
 type Expense = { id: string; amount: number; category: string; description: string | null; expense_date: string };
@@ -77,7 +93,6 @@ function ExpensesPage() {
           </div>
         } />
 
-      {/* Month nav */}
       <Card>
         <div className="flex items-center justify-between">
           <button onClick={() => setMonth(subMonths(month, 1))} className="rounded-lg p-1.5 hover:bg-accent"><ChevronLeft className="h-4 w-4" /></button>
@@ -98,7 +113,6 @@ function ExpensesPage() {
         </div>
       </Card>
 
-      {/* By Category with donut */}
       {byCat.length > 0 && (
         <Card className="mt-4">
           <h3 className="mb-3 text-sm font-semibold">By Category</h3>
@@ -133,7 +147,6 @@ function ExpensesPage() {
         </Card>
       )}
 
-      {/* Recent expenses */}
       <Card className="mt-4">
         <h3 className="mb-3 text-sm font-semibold">Recent Expenses</h3>
         <div className="space-y-2">
@@ -174,7 +187,13 @@ function ExpensesPage() {
               const tempId = "tmp-" + Date.now();
               const optimistic = { id: tempId, ...payload } as Expense;
               setItems(arr => [optimistic, ...arr]);
-              const { data, error } = await supabase.from("expenses").insert({ amount: payload.amount!, category: payload.category!, description: payload.description ?? null, expense_date: payload.expense_date!, user_id: user.id }).select().single();
+              const { data, error } = await supabase.from("expenses").insert({
+                amount: payload.amount!,
+                category: payload.category!,
+                description: payload.description ?? null,
+                expense_date: payload.expense_date!,
+                user_id: user.id,
+              }).select().single();
               if (error) { toast.error(error.message); setItems(arr => arr.filter(x => x.id !== tempId)); }
               else setItems(arr => arr.map(x => x.id === tempId ? data as Expense : x));
             }
@@ -187,15 +206,15 @@ function ExpensesPage() {
 
 function ExpenseModal({ initial, symbol, onSave, onClose }: { initial?: Expense; symbol: string; onSave: (p: Partial<Expense>) => void; onClose: () => void }) {
   const [amount, setAmount] = useState(initial?.amount?.toString() ?? "");
-  const initialCat = initial?.category ?? "Food";
-  const isPreset = (CATEGORIES as readonly string[]).includes(initialCat);
-  const [categoryChoice, setCategoryChoice] = useState<string>(isPreset ? initialCat : "__custom__");
-  const [customCategory, setCustomCategory] = useState<string>(isPreset ? "" : initialCat);
+  const initialCat = initial?.category ?? "";
+  const isPreset = (PRESET_CATEGORIES as readonly string[]).includes(initialCat);
+  const [categoryChoice, setCategoryChoice] = useState<string>(isPreset ? initialCat : (initialCat ? "__custom__" : "Food"));
+  const [customCategory, setCustomCategory] = useState<string>(!isPreset && initialCat ? initialCat : "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [date, setDate] = useState(initial?.expense_date ?? format(new Date(), "yyyy-MM-dd"));
 
   const finalCategory = categoryChoice === "__custom__" ? customCategory.trim() : categoryChoice;
-  const canSave = !!amount && !!finalCategory;
+  const canSave = !!amount && Number(amount) > 0 && !!finalCategory;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/30 backdrop-blur-sm sm:items-center">
@@ -204,29 +223,48 @@ function ExpenseModal({ initial, symbol, onSave, onClose }: { initial?: Expense;
           <h3 className="text-base font-semibold">{initial ? "Edit expense" : "New expense"}</h3>
           <button onClick={onClose} className="rounded-lg p-1 hover:bg-accent"><X className="h-4 w-4" /></button>
         </div>
-        <div className="space-y-2">
+        <div className="space-y-3">
           <div className="relative">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-muted-foreground">{symbol}</span>
-            <input type="number" step="0.01" placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)}
+            <input type="number" step="0.01" min="0" placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)}
               className="w-full rounded-xl border bg-background py-2.5 pl-10 pr-3.5 text-sm outline-none focus:border-primary" />
           </div>
-          <label className="block text-xs font-medium text-muted-foreground">Category</label>
-          <select value={categoryChoice} onChange={(e) => setCategoryChoice(e.target.value)}
-            className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-primary">
-            {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-            <option value="__custom__">+ Custom category…</option>
-          </select>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Category</label>
+            <select value={categoryChoice} onChange={(e) => setCategoryChoice(e.target.value)}
+              className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-primary">
+              {PRESET_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+              <option value="__custom__">+ Custom category…</option>
+            </select>
+          </div>
+
           {categoryChoice === "__custom__" && (
-            <input autoFocus placeholder="Type custom category (e.g. Health)" value={customCategory}
-              onChange={(e) => setCustomCategory(e.target.value)}
-              className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Custom category name</label>
+              <input
+                autoFocus
+                placeholder="e.g. Gym, Subscriptions, Gifts…"
+                value={customCategory}
+                onChange={(e) => setCustomCategory(e.target.value)}
+                className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-primary"
+              />
+            </div>
           )}
+
           <input placeholder="Note (optional)" value={description ?? ""} onChange={(e) => setDescription(e.target.value)}
             className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)}
             className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-primary" />
         </div>
-        <button disabled={!canSave} onClick={() => onSave({ amount: Number(amount), category: finalCategory, description: description || null, expense_date: date })}
+
+        {categoryChoice === "__custom__" && !customCategory.trim() && (
+          <p className="mt-2 text-xs text-destructive">Please enter a category name.</p>
+        )}
+
+        <button
+          disabled={!canSave}
+          onClick={() => onSave({ amount: Number(amount), category: finalCategory, description: description || null, expense_date: date })}
           className="mt-4 w-full rounded-xl bg-gradient-primary py-2.5 text-sm font-semibold text-primary-foreground shadow-elegant disabled:opacity-50">
           {initial ? "Save changes" : "Add expense"}
         </button>
