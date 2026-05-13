@@ -13,32 +13,66 @@ function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
 
   useEffect(() => { if (user) nav({ to: "/dashboard" }); }, [user, nav]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
+    setUnconfirmed(false);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setBusy(false);
-    if (error) return toast.error(error.message);
+    if (error) {
+      if (error.message.toLowerCase().includes("email not confirmed")) {
+        setUnconfirmed(true);
+        return;
+      }
+      return toast.error(error.message);
+    }
     toast.success("Welcome back!");
     nav({ to: "/dashboard" });
   };
 
-  return <AuthShell title="Welcome back" subtitle="Log in to continue tracking your life">
-    <form onSubmit={submit} className="space-y-4">
-      <Field label="Email" type="email" value={email} onChange={setEmail} required />
-      <Field label="Password" type="password" value={password} onChange={setPassword} required />
-      <button disabled={busy} className="w-full rounded-xl bg-gradient-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-glow disabled:opacity-50">
-        {busy ? "Signing in..." : "Sign in"}
-      </button>
-    </form>
-    <div className="mt-4 flex items-center justify-between text-sm">
-      <Link to="/forgot-password" className="text-muted-foreground hover:text-foreground">Forgot password?</Link>
-      <Link to="/signup" className="font-medium text-primary">Create account</Link>
-    </div>
-  </AuthShell>;
+  const resendConfirmation = async () => {
+    const { error } = await supabase.auth.resend({ type: "signup", email });
+    if (error) return toast.error(error.message);
+    toast.success("Confirmation email sent! Check your inbox.");
+  };
+
+  return (
+    <AuthShell title="Welcome back" subtitle="Log in to continue tracking your life">
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Email" type="email" value={email} onChange={setEmail} required />
+        <Field label="Password" type="password" value={password} onChange={setPassword} required />
+        <button disabled={busy} className="w-full rounded-xl bg-gradient-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-glow disabled:opacity-50">
+          {busy ? "Signing in..." : "Sign in"}
+        </button>
+      </form>
+
+      {unconfirmed && (
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/40">
+          <p className="text-sm font-medium text-amber-800 dark:text-amber-300">Email not confirmed yet</p>
+          <p className="mt-1 text-sm text-amber-700 dark:text-amber-400">
+            Please check your inbox for a confirmation link, then try signing in again.
+          </p>
+          {email && (
+            <button
+              onClick={resendConfirmation}
+              className="mt-2 text-sm font-medium text-amber-800 underline underline-offset-2 dark:text-amber-300"
+            >
+              Resend confirmation email →
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="mt-4 flex items-center justify-between text-sm">
+        <Link to="/forgot-password" className="text-muted-foreground hover:text-foreground">Forgot password?</Link>
+        <Link to="/signup" className="font-medium text-primary">Create account</Link>
+      </div>
+    </AuthShell>
+  );
 }
 
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
